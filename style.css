@@ -578,14 +578,115 @@ pre {
     font-size: 18px;
   }
 }
-@media(min-width:1081px){
-.s3 p{display:none}
-.s3 .pet{margin-top:8px}
-.map{margin-bottom:10px;padding-block:10px}
-.card{padding:13px}
-.card strong{margin-top:11px}
-.col{padding-bottom:0}
-main{padding-block:21px}
-.summary,.bar{margin-top:16px;padding-block:8px}
-.tools{margin:17px 0}
+@media (min-width: 1081px) {
+  .s3 p {
+    display: none;
+  }
+  .s3 .pet {
+    margin-top: 8px;
+  }
+  .map {
+    margin-bottom: 10px;
+    padding-block: 10px;
+  }
+  .card {
+    padding: 13px;
+  }
+  .card strong {
+    margin-top: 11px;
+  }
+  .col {
+    padding-bottom: 0;
+  }
+  main {
+    padding-block: 21px;
+  }
+  .summary,
+  .bar {
+    margin-top: 16px;
+    padding-block: 8px;
+  }
+  .tools {
+    margin: 17px 0;
+  }
+}
+aside {
+  overflow-y: auto;
+}
+.roadmap {
+  margin: 18px 10px;
+  font-size: 14px;
+  color: #c7c4d7;
+}
+.roadmap summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #c8baff;
+  background: #2c263f;
+  border: 1px solid #483e62;
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-weight: 600;
+}
+.roadmap summary:hover {
+  background: #443764;
+}
+.roadmap ul {
+  padding-left: 17px;
+  line-height: 1.45;
+}
+.roadmap li {
+  margin: 10px 0;
+}
+.roadmap li::marker {
+  color: var(--ac);
+}
+.config {
+  background: #201e29;
+  border: 1px solid #48405b;
+  border-radius: 12px;
+  margin: 2px 0 20px;
+  padding: 15px;
+  min-width: 0;
+}
+.config legend {
+  padding: 0 7px;
+  color: #cabfff;
+  font-weight: 600;
+}
+.config small {
+  color: #c0becb;
+  line-height: 1.5;
+}
+.chosen {
+  font-size: 13px;
+  color: #c9befd;
+  margin: 12px 0;
+  line-height: 1.5;
+}
+@media (max-width: 1080px) {
+  aside {
+    flex-wrap: wrap;
+  }
+  .roadmap {
+    margin: 0 5px;
+  }
+  .roadmap[open] {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 750px) {
+  .roadmap {
+    margin: 0 8px 6px;
+  }
+  .roadmap summary {
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+  .fields {
+    gap: 0;
+  }
+  .config select {
+    width: 100%;
+  }
 }

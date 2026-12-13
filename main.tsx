@@ -100,7 +100,23 @@ const cols = ["Очередь", "В работе", "Проверка", "Гото
   pages = ["Доска", "Запуски", "Отчёты"],
   agents = ["Astra", "Luna"],
   tabs = ["План", "Запуски", "Изменения", "Результат", "История"];
+const effortLabels: Record<string, string> = {
+  low: "Низкое",
+  medium: "Среднее",
+  high: "Высокое",
+  xhigh: "Максимальное",
+};
+const demoModels = ["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"];
+function Settings({ task }: { task: Task }) {
+  return task.model && task.effort ? (
+    <div className="chosen">
+      {task.model} · Усилие — {effortLabels[task.effort]}
+    </div>
+  ) : null;
+}
 type Task = {
+  model?: string;
+  effort?: string;
   id: number;
   title: string;
   a: string;
@@ -341,6 +357,7 @@ function App() {
           </div>
         )}
         <p>{x.g}</p>
+        <Settings task={x} />
         <div className="row">
           {pet(x.a)}
           <span className="time">
@@ -409,6 +426,21 @@ function App() {
             </button>
           ))}
         </section>
+        <details className="roadmap">
+          <summary>Coming soon</summary>
+          <ul>
+            {[
+              "Диалоги с агентами",
+              "Звонки и голос",
+              "Галерея отчётов",
+              "Память агентов",
+              "Предложения задач",
+              "Редактирование доски агентами",
+            ].map((feature) => (
+              <li key={feature}>{feature}</li>
+            ))}
+          </ul>
+        </details>
         <footer>
           <b>МФ</b> Марат
         </footer>
@@ -455,7 +487,11 @@ function App() {
             <div className="fields">
               <label>
                 Исполнитель
-                <select value={assign} onChange={(e) => B(e.target.value)}>
+                <select
+                  name="assignee"
+                  value={assign}
+                  onChange={(e) => B(e.target.value)}
+                >
                   {agents.map((a) => (
                     <option key={a}>{a}</option>
                   ))}
@@ -483,6 +519,33 @@ function App() {
                 </select>
               </label>
             </div>
+            <fieldset className="config">
+              <legend>Настройки {assign}</legend>
+              <div className="fields">
+                <label>
+                  Модель
+                  <select name="model">
+                    {demoModels.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Усилие рассуждения
+                  <select name="effort" defaultValue="medium">
+                    {Object.entries(effortLabels).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <small>
+                Выбор сохранится только для этой задачи. Модели показаны для
+                примера.
+              </small>
+            </fieldset>
             {assign === "Luna" && (
               <label>
                 Разрешённый каталог
@@ -518,6 +581,7 @@ function App() {
             <div className="pet">
               {pet(t.a)} · {cols[t.s]} · 6ffb42f
             </div>
+            <Settings task={t} />
             <div className="tabs">
               {tabs.map((z, i) => (
                 <button
