@@ -12,6 +12,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import grill
 from .db import J, Problem, claim, db, digest, event, once, transition
 from .tools import Key, Text, current, identity, mcp
 
@@ -328,3 +329,13 @@ def finish(req: Request, rid: int, body: Finish):
             )
 
         return once(c, f"finish:{rid}", body.request_id, body.model_dump(), save)
+
+
+@api.get("/api/grill")
+def grill_status(_=member):
+    return {"enabled": grill.configured()}
+
+
+@api.post("/api/grill")
+async def interview(body: grill.Input, _=member):
+    return await grill.refine(body)

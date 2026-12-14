@@ -1,4 +1,5 @@
 /// <reference path="./css.d.ts" />
+import { Grill } from "./Grill";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -615,6 +616,7 @@ function App() {
         {id === -1 ? (
           <form onSubmit={create}>
             <h2>Новая задача</h2>
+            <Grill live={live} avatar={<Pet name="Astra" />} />
             <label>
               Заголовок
               <input name="title" required pattern=".*\S.*" maxLength={100} />
@@ -724,7 +726,7 @@ function App() {
                 <GitBranch />
                 {live ? sha.slice(0, 7) : "6ffb42f"}
               </span>
-              <button className="primary">Создать задачу</button>
+              <button className="manual">Создать задачу</button>
             </div>
           </form>
         ) : t ? (

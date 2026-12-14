@@ -690,3 +690,93 @@ aside {
     width: 100%;
   }
 }
+.grill-entry,
+.grill-entry > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.grill-entry {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: linear-gradient(115deg, #332952, #222034);
+  border: 1px solid #55497a;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 24px;
+}
+.grill-entry svg[viewBox="0 0 14 14"] {
+  width: 38px;
+  height: 38px;
+}
+.grill-entry small,
+.grill small {
+  display: block;
+  color: #c3bdd5;
+  line-height: 1.55;
+  margin-top: 4px;
+}
+.manual {
+  border: 1px solid var(--ac);
+  color: var(--ac);
+}
+dialog.grill {
+  background: #1b1c20;
+  border: 1px solid #504761;
+  border-radius: 18px;
+  padding: 26px;
+  width: min(560px, 94vw);
+  max-height: 90dvh;
+  color: #f4f4f5;
+  overflow-wrap: anywhere;
+}
+.grill::backdrop {
+  background: #08080dce;
+  backdrop-filter: blur(5px);
+}
+.grill fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.grill textarea {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  background: #131419;
+  resize: vertical;
+}
+.grill .suggest {
+  display: grid;
+  text-align: left;
+  background: #2c263f;
+  border: 1px solid #564878;
+  padding: 15px;
+  line-height: 1.5;
+  width: 100%;
+}
+.grill .suggest b {
+  color: #c7b9ff;
+  font-size: 13px;
+}
+.grill summary {
+  cursor: pointer;
+  color: var(--ac);
+  padding-top: 12px;
+}
+.grill button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 550px) {
+  .grill-entry .primary {
+    width: 100%;
+  }
+  dialog.grill {
+    padding: 16px;
+  }
+  .grill fieldset .row {
+    flex-wrap: wrap;
+  }
+}
