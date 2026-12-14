@@ -1,0 +1,33 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<script src="gsap.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fafafa;font:20px "DejaVu Sans",sans-serif}
+main{width:1280px;height:720px;overflow:hidden;background:radial-gradient(ellipse at 75% 30%,#3b3059,#111119 71%);position:relative}
+header{position:absolute;top:44px;left:62px;color:#cbbaff;letter-spacing:1px;font-weight:bold}
+section{position:absolute;left:62px;top:166px;width:420px}
+em{font:18px monospace;letter-spacing:2px;color:#81e7c2}
+h1{font-size:48px;line-height:1.13;letter-spacing:-2px;margin:22px 0}
+p{font-size:23px;line-height:1.48;color:#c2c0d0;max-width:385px}
+figure{margin:0;position:absolute;top:72px;left:510px;width:710px;height:560px;border-radius:22px;overflow:hidden;border:1px solid #554971;background:#101113;box-shadow:0 20px 60px #06050980}
+img{position:absolute;width:1440px;transform-origin:0 0}
+#grill{left:-365px;top:-190px}#board{left:-192px;top:-151px}#external{left:-228px;top:-20px}
+footer{position:absolute;bottom:60px;left:62px;width:360px;background:#38364c;height:4px}aside{height:100%;background:#b39aff;transform-origin:left}
+</style></head><body>
+<main data-composition-id="demo" data-start="0" data-duration="12" data-width="1280" data-height="720">
+<header>✦　agent-digiboard</header>
+<section id="s1"><em>01 / GRILL ME</em><h1>Уточните<br>задачу</h1><p>Astra задаёт по одному вопросу и предлагает вариант ответа.</p></section>
+<section id="s2"><em>02 / BOARD FIRST</em><h1>Одна доска<br>для всех</h1><p>Задача из Cursor появляется в очереди рядом с работой Astra и Luna.</p></section>
+<section id="s3"><em>03 / KS-49</em><h1>Сначала<br>карточка</h1><p>Перед работой проверяются номер задачи, ветка, исходный коммит и аренда.</p></section>
+<figure><img id="grill" src="grill.png"><img id="board" src="board.png"><img id="external" src="external.png"></figure>
+<footer><aside></aside></footer></main>
+<script>
+window.__timelines={};const tl=gsap.timeline({paused:true});window.__timelines.demo=tl;
+tl.from('aside',{scaleX:0,duration:12,ease:'none'},0);
+['grill','board','external'].forEach((id,i)=>{
+const t=i*4,s='#s'+(i+1);
+tl.from(s,{opacity:0,x:-34,duration:.52},t).from('#'+id,{opacity:0,duration:.45},t);
+if(i<2)tl.to(s,{opacity:0,y:-16,duration:.3},t+3.68);
+});
+tl.fromTo('#board',{scale:.49,x:194,y:201},{scale:1.26,x:-86,y:-222,duration:2.5,ease:'power2.inOut'},4);
+tl.to('#external',{scale:1.08,duration:3.7,ease:'sine.inOut'},8)
+</script></body></html>
