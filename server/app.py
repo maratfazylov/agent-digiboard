@@ -12,7 +12,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import grill
+from . import external, grill
 from .db import J, Problem, claim, db, digest, event, once, transition
 from .tools import Key, Text, current, identity, mcp
 
@@ -51,7 +51,8 @@ async def lifespan(app):
             raise RuntimeError(
                 "BOARD_PATHS requires relative directories with trailing slash"
             )
-    async with mcp.session_manager.run():
+    app.state.clients = external.configure(keys)
+    async with mcp.session_manager.run(), external.intake.session_manager.run():
         import contextlib
 
         timer = asyncio.create_task(sweep_loop())
@@ -64,6 +65,7 @@ async def lifespan(app):
 
 
 api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+api.include_router(external.router)
 
 
 @api.exception_handler(Problem)
@@ -283,6 +285,8 @@ def check():
 
 
 async def app(scope, receive, send):
+    if scope["type"] == "http" and scope["path"] == "/external/mcp":
+        return await external.serve(api, scope, receive, send)
     if scope["type"] != "http" or scope["path"] != "/mcp":
         return await api(scope, receive, send)
     req = Request(scope)

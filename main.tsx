@@ -121,6 +121,9 @@ type LiveRow = {
   spec: Task & { criteria: string };
   created: string;
   sha: string;
+  source?: string;
+  external_id?: string;
+  branch?: string;
   draft?: string;
   status: "review" | "ready" | "running" | "needs_input" | "cancelled";
   version: number;
@@ -137,11 +140,15 @@ function mapRow(r: LiveRow): Task {
     ],
     steps: r.spec.criteria.split("\n").filter(Boolean),
     history: r.history,
+    external: r.source
+      ? { source: r.source, external_id: r.external_id!, branch: r.branch! }
+      : undefined,
     server: r,
     n: r.progress?.completed,
   };
 }
 type Task = {
+  external?: { source: string; external_id: string; branch: string };
   server?: LiveRow;
   model?: string;
   effort?: string;
@@ -171,7 +178,12 @@ const seed: Task[] = [
   {
     id: 49,
     title: "Найти лишние абстракции",
-    a: "Astra",
+    a: "Cursor",
+    external: {
+      source: "Cursor",
+      external_id: "issue-12",
+      branch: "task/KS-49",
+    },
     s: 0,
     g: "Проследить путь события в buyer-core до создания заявки.",
   },
@@ -421,9 +433,10 @@ function App() {
     M(0);
   }
   const elapsed = Math.floor((now - started) / 1000) % 60;
+  const roster = [...new Set([...agents, ...tasks.map((t) => t.a)])];
   const pet = (a: string) => (
     <span className="pet">
-      <Pet name={a} />
+      {agents.includes(a) ? <Pet name={a} /> : <SquareTerminal />}
       {a}
     </span>
   );
@@ -491,6 +504,12 @@ function App() {
             x.server?.progress?.step ||
             x.g}
         </p>
+        {x.external && (
+          <div className="origin">
+            <GitBranch />
+            {x.external.branch}
+          </div>
+        )}
         <Settings task={x} />
         <div className="row">
           {pet(x.a)}
@@ -561,6 +580,24 @@ function App() {
               <i className={live ? "" : "dot"} />
             </button>
           ))}
+          {roster.filter((a) => !agents.includes(a)).length > 0 && (
+            <>
+              <label>Внешние агенты</label>
+              {roster
+                .filter((a) => !agents.includes(a))
+                .map((a) => (
+                  <button
+                    key={a}
+                    onClick={() => {
+                      nav(0);
+                      A(a);
+                    }}
+                  >
+                    {pet(a)}
+                  </button>
+                ))}
+            </>
+          )}
         </section>
         <details className="roadmap">
           <summary>Coming soon</summary>
@@ -736,6 +773,18 @@ function App() {
               {pet(t.a)} · {cols[t.s]} ·{" "}
               {t.server?.sha.slice(0, 7) || "6ffb42f"}
             </div>
+            {t.external && (
+              <div className="origin">
+                <GitBranch />
+                {t.external.branch} · {t.external.source} /{" "}
+                {t.external.external_id} ·{" "}
+                {t.s === 1
+                  ? "Работа начата"
+                  : t.s === 0
+                    ? "Ожидает аренды"
+                    : "Работа остановлена"}
+              </div>
+            )}
             <Settings task={t} />
             <div className="tabs">
               {tabs.map((z, i) => (
@@ -908,7 +957,7 @@ function App() {
                 onChange={(e) => A(e.target.value)}
               >
                 <option value="">Все агенты</option>
-                {agents.map((a) => (
+                {roster.map((a) => (
                   <option key={a}>{a}</option>
                 ))}
               </select>

@@ -780,3 +780,16 @@ dialog.grill {
     flex-wrap: wrap;
   }
 }
+.origin {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font: 13px monospace;
+  color: #c5bafa;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+section button + label {
+  margin-top: 22px;
+}

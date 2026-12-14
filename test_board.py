@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import secrets
 import socket
@@ -22,9 +23,36 @@ def test_board(tmp_path, monkeypatch):
     pg = pgserver.get_server(tmp_path / "data", cleanup_mode="delete")
     for k in ["BOARD_PASSWORD", "ASTRA_SECRET", "LUNA_SECRET"]:
         monkeypatch.setenv(k, secrets.token_hex(24))
-    monkeypatch.setenv("BASE_SHA", "a" * 40)
+    mirror = tmp_path / "mirror"
+    subprocess.run(["git", "init", "-q", str(mirror)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(mirror),
+            "-c",
+            "user.name=Demo",
+            "-c",
+            "user.email=demo@example.org",
+            "commit",
+            "-qm",
+            "init",
+            "--allow-empty",
+        ],
+        check=True,
+    )
+    monkeypatch.setenv(
+        "BASE_SHA",
+        subprocess.check_output(
+            ["git", "-C", str(mirror), "rev-parse", "HEAD"], text=True
+        ).strip(),
+    )
     monkeypatch.setenv("BOARD_DSN", pg.get_uri())
     monkeypatch.setenv("BOARD_PATHS", "tests/")
+    client_key, other_key = secrets.token_hex(24), secrets.token_hex(24)
+    monkeypatch.setenv(
+        "BOARD_CLIENTS", json.dumps({"Cursor": client_key, "Other": other_key})
+    )
     migrate()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -189,6 +217,105 @@ def test_board(tmp_path, monkeypatch):
                 page.wait_for_selector(".s0")
                 executor.submit(asyncio.run, attempt("luna", port)).result()
             page.get_by_text("Тест связи. Ответ получен — Таймаут").wait_for()
+
+            async def register():
+                async with (
+                    httpx.AsyncClient(headers=auth(client_key)) as client,
+                    streamable_http_client(
+                        url + "/external/mcp", http_client=client
+                    ) as (read, write, _),
+                    ClientSession(read, write) as session,
+                ):
+                    await session.initialize()
+                    data = {
+                        "request_id": "r1",
+                        "external_id": "issue-12",
+                        "title": "Внешняя задача",
+                        "goal": "Проверка",
+                        "path": "tests/",
+                        "criteria": "Один запуск",
+                    }
+                    assert (
+                        await session.call_tool(
+                            "create_task", {**data, "path": "other/"}
+                        )
+                    ).isError
+                    first = await session.call_tool("create_task", data)
+                    assert first.structuredContent, first
+                    assert (
+                        await session.call_tool("create_task", data)
+                    ).structuredContent == first.structuredContent
+                    assert (
+                        await session.call_tool(
+                            "find_task", {"external_id": "issue-12"}
+                        )
+                    ).structuredContent["task"] == first.structuredContent
+                    return first.structuredContent
+
+            with ThreadPoolExecutor(1) as pool:
+                card = pool.submit(asyncio.run, register()).result()
+            target = {k: card[k] for k in ("task_id", "sha", "branch")}
+
+            def external(path, token, **overrides):
+                return httpx.post(
+                    url + "/external/" + path,
+                    headers=auth(token),
+                    json={**target, **overrides},
+                )
+
+            page.locator(".card").filter(has_text="Внешняя задача").wait_for()
+            assert external("claim", other_key).status_code == 403
+            assert external("claim", client_key, task_id=9999).status_code == 403
+            assert external("claim", client_key, branch="main").status_code == 403
+            lease = external("claim", client_key).json()
+            access = lease["mcp_token"]
+            checkout = tmp_path / "checkout"
+            env = {
+                "BOARD_PORT": str(port),
+                "BOARD_BASE_SHA": target["sha"],
+                "PATH": os.environ["PATH"],
+                "KS_RUN_TOKEN": access,
+            }
+            cmd = [
+                sys.executable,
+                "scripts/board_check.py",
+                "checkout",
+                str(card["task_id"]),
+                str(mirror),
+                str(checkout),
+            ]
+            assert (
+                subprocess.run(
+                    cmd, check=False, env={**env, "KS_RUN_TOKEN": "invalid"}
+                ).returncode
+                != 0
+            )
+            assert not checkout.exists()
+            subprocess.run(cmd, env=env, check=True)
+            hook = checkout / ".git" / "hooks" / "pre-commit"
+            (checkout / "tests").mkdir()
+            (checkout / "tests" / "test.txt").write_text("ok")
+            subprocess.run(["git", "add", "tests"], cwd=checkout, check=True)
+            subprocess.run([hook], cwd=checkout, env=env, check=True)
+            (checkout / "outside.txt").write_text("denied")
+            subprocess.run(["git", "add", "outside.txt"], cwd=checkout, check=True)
+            assert (
+                subprocess.run([hook], cwd=checkout, env=env, check=False).returncode
+                != 0
+            )
+            assert external("check", access, paths=["tests/new.py"]).status_code == 200
+            assert (
+                external("check", access, paths=["tests/../src/a"]).status_code == 403
+            )
+            assert external("check", access, paths=["app.py"]).status_code == 403
+            assert external("check", access, paths=[], sha="b" * 40).status_code == 403
+            page.locator(".s1").filter(has_text="Внешняя задача").click()
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.get_by_text("Отменить задачу").click()
+            page.locator(".card").filter(has_text="Внешняя задача").wait_for(
+                state="hidden"
+            )
+            assert external("check", access, paths=[]).status_code == 403
     finally:
         proc.terminate()
         proc.wait(timeout=10)

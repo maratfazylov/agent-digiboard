@@ -30,6 +30,7 @@ def db(write=True):
 def migrate():
     with db() as c:
         c.execute(Path(__file__).with_name("001.sql").read_text())
+        c.execute(Path(__file__).with_name("002.sql").read_text())
 
 
 def once(c, scope, key, data, action):
@@ -69,7 +70,7 @@ def transition(c, task, state, msg, run=None):
     return event(c, task, msg, run)
 
 
-def claim(c, profile, worker):
+def claim(c, profile, worker, task_id=None):
     old = c.execute(
         """select r.id,j.task_id,r.expires_at<=clock_timestamp() expired from runs r join jobs j on j.id=r.job_id where r.active and r.profile=%s""",
         (profile,),
@@ -79,9 +80,9 @@ def claim(c, profile, worker):
             return
         transition(c, old["task_id"], "ready", "Аренда истекла", old["id"])
     job = c.execute(
-        """select * from jobs where profile=%s and status='ready' and available_at<=now()
+        """select * from jobs where profile=%s and (%s::int is null or task_id=%s) and status='ready' and available_at<=now()
  order by priority desc,available_at,id for update skip locked limit 1""",
-        (profile,),
+        (profile, task_id, task_id),
     ).fetchone()
     if not job:
         return
