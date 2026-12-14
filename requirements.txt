@@ -1,0 +1,4 @@
+fastapi==0.168.0
+mcp==1.30.0
+psycopg[binary]==3.3.10
+uvicorn==0.56.0

@@ -114,7 +114,34 @@ function Settings({ task }: { task: Task }) {
     </div>
   ) : null;
 }
+const live = document.documentElement.dataset.server === "1";
+type LiveRow = {
+  id: number;
+  spec: Task & { criteria: string };
+  created: string;
+  sha: string;
+  draft?: string;
+  status: "review" | "ready" | "running" | "needs_input" | "cancelled";
+  version: number;
+  history: string[];
+  progress?: { step: string; completed: number; total: number };
+  question?: { question: string; reason: string; options: string[] };
+};
+function mapRow(r: LiveRow): Task {
+  return {
+    ...r.spec,
+    id: r.id,
+    s: { review: 2, ready: 0, running: 1, needs_input: 2, cancelled: 5 }[
+      r.status
+    ],
+    steps: r.spec.criteria.split("\n").filter(Boolean),
+    history: r.history,
+    server: r,
+    n: r.progress?.completed,
+  };
+}
 type Task = {
+  server?: LiveRow;
   model?: string;
   effort?: string;
   id: number;
@@ -228,8 +255,8 @@ function download(t: Task) {
 }
 const started = Date.now();
 function App() {
-  const [tasks, set] = useState<Task[]>(
-      () => JSON.parse(localStorage.board || "null") || seed,
+  const [tasks, set] = useState<Task[]>(() =>
+      live ? [] : JSON.parse(localStorage.board || "null") || seed,
     ),
     [page, P] = useState(0),
     [q, Q] = useState(""),
@@ -241,14 +268,87 @@ function App() {
     [assign, B] = useState("Astra"),
     [now, N] = useState(Date.now());
   useEffect(() => {
-    localStorage.board = JSON.stringify(tasks);
+    if (!live) localStorage.board = JSON.stringify(tasks);
   }, [tasks]);
   useEffect(() => {
     const timer = setInterval(() => N(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const [sha, setSha] = useState(""),
+    [paths, setPaths] = useState<string[]>([]),
+    [err, setErr] = useState(""),
+    [connected, connect] = useState(false),
+    [kind, kindSet] = useState("Исследование");
+  const seq = React.useRef(0),
+    busy = React.useRef(false),
+    key = React.useRef("");
+  async function refresh() {
+    const n = ++seq.current;
+    const res = await fetch("/api/tasks");
+    if (!res.ok) throw Error("Не удалось загрузить доску");
+    const data = await res.json();
+    if (n === seq.current) {
+      set(data.tasks.map(mapRow));
+      setSha(data.sha);
+      setPaths(data.paths);
+    }
+  }
+  useEffect(() => {
+    if (!live) return;
+    const reload = () => refresh().catch(() => connect(false));
+    const stream = new EventSource("/api/events");
+    stream.onopen = () => {
+      connect(true);
+      reload();
+    };
+    stream.onerror = () => connect(false);
+    let timer: number | undefined;
+    stream.onmessage = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(reload, 80);
+    };
+    reload();
+    return () => {
+      stream.close();
+      clearTimeout(timer);
+    };
+  }, []);
+  async function write(url: string, data: object) {
+    if (busy.current) return false;
+    busy.current = true;
+    setErr("");
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Board": "1" },
+        body: JSON.stringify({
+          ...data,
+          request_id: (key.current ||= crypto.randomUUID()),
+        }),
+      });
+      if (!res.ok) {
+        key.current = "";
+        if (res.status === 409) await refresh();
+        throw Error(
+          res.status === 409
+            ? "Задача изменилась. Проверьте данные."
+            : "Проверьте поля и разрешённые пути",
+        );
+      }
+      await refresh();
+      key.current = "";
+      return true;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Ошибка связи");
+      return false;
+    } finally {
+      busy.current = false;
+    }
+  }
   const t = tasks.find((x) => x.id === id),
     open = (i: number, b = 0) => {
+      key.current = "";
+      setErr("");
       I(i);
       T(b);
       window.scrollTo(0, 0);
@@ -269,8 +369,21 @@ function App() {
         (page === 1 && x.s > 0) ||
         (page === 2 && (x.s === 3 || x.s === 4))),
   );
-  function change(s: number, msg: string) {
+  async function change(s: number, msg: string) {
     if (!t || !msg.trim()) return;
+    if (live) {
+      if (
+        await write("/api/tasks/" + id + "/actions", {
+          action: s === 5 ? "cancel" : "answer",
+          version: t.server?.version,
+          reply: msg.replace(/^Ответ · /, ""),
+        })
+      ) {
+        nav(0);
+        M(0);
+      }
+      return;
+    }
     set(
       tasks.map((x) =>
         x.id === id ? { ...x, s, history: [...(x.history || []), msg] } : x,
@@ -278,12 +391,20 @@ function App() {
     );
     open(0);
   }
-  function create(e: React.FormEvent<HTMLFormElement>) {
+  async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.currentTarget)) as Record<
       string,
       string
     >;
+    if (live) {
+      const { assignee, ...spec } = v;
+      if (await write("/api/tasks", { sha, spec: { ...spec, a: assignee } })) {
+        nav(0);
+        M(0);
+      }
+      return;
+    }
     const next = {
       ...v,
       id: Math.max(...tasks.map((x) => x.id)) + 1,
@@ -313,7 +434,7 @@ function App() {
         onClick={() =>
           open(
             x.id,
-            page === 2 || x.s === 3 || x.s === 4
+            x.server?.draft || page === 2 || x.s === 3 || x.s === 4
               ? 3
               : page === 1 || x.s === 1
                 ? 1
@@ -332,14 +453,18 @@ function App() {
                 {x.p || "Обычный"}
               </>
             ) : x.s === 2 ? (
-              "Нужно решение"
+              x.server?.draft ? (
+                "Черновик"
+              ) : (
+                "Нужно решение"
+              )
             ) : (
               cols[x.s]
             )}
           </span>
         </div>
         <h3>{x.title}</h3>
-        {x.id === 39 && (
+        {!live && x.id === 39 && (
           <div className="map">
             <small>Закупки</small>
             <div className="links" />
@@ -352,16 +477,26 @@ function App() {
         )}
         {x.s === 1 && x.n != null && (
           <div className="row">
-            <progress value={x.n} max={x.steps?.length} />
-            {x.n}/{x.steps?.length}
+            <progress
+              value={x.n}
+              max={x.server?.progress?.total ?? x.steps?.length}
+            />
+            {x.n}/{x.server?.progress?.total ?? x.steps?.length}
           </div>
         )}
-        <p>{x.g}</p>
+        <p>
+          {x.server?.draft ||
+            x.server?.question?.question ||
+            x.server?.progress?.step ||
+            x.g}
+        </p>
         <Settings task={x} />
         <div className="row">
           {pet(x.a)}
           <span className="time">
-            {x.s === 0 ? (
+            {live ? (
+              cols[x.s]
+            ) : x.s === 0 ? (
               <>
                 <Clock3 />
                 {x.id === 48 ? "18 мин" : x.id === 49 ? "6 мин" : "< 1 мин"}
@@ -422,7 +557,7 @@ function App() {
               }}
             >
               {pet(a)}
-              <i className="dot" />
+              <i className={live ? "" : "dot"} />
             </button>
           ))}
         </section>
@@ -459,12 +594,15 @@ function App() {
               "Доска задач"
             )}
           </h1>
-          <span className="demo">Демо</span>
+          <span className={live ? "link" : "demo"}>
+            {live ? (connected ? "SSE · подключено" : "Подключение…") : "Демо"}
+          </span>
           {!id && (
             <button
               className="primary"
               onClick={() => {
                 B("Astra");
+                kindSet("Исследование");
                 open(-1);
               }}
             >
@@ -473,6 +611,7 @@ function App() {
             </button>
           )}
         </header>
+        {err && <p role="alert">{err}</p>}
         {id === -1 ? (
           <form onSubmit={create}>
             <h2>Новая задача</h2>
@@ -490,7 +629,12 @@ function App() {
                 <select
                   name="assignee"
                   value={assign}
-                  onChange={(e) => B(e.target.value)}
+                  onChange={(e) => {
+                    B(e.target.value);
+                    kindSet(
+                      e.target.value === "Luna" ? "Реализация" : "Исследование",
+                    );
+                  }}
                 >
                   {agents.map((a) => (
                     <option key={a}>{a}</option>
@@ -499,7 +643,11 @@ function App() {
               </label>
               <label>
                 Тип
-                <select name="type">
+                <select
+                  name="type"
+                  value={kind}
+                  onChange={(e) => kindSet(e.target.value)}
+                >
                   {assign === "Astra" && <option>Исследование</option>}
                   <option>Реализация</option>
                 </select>
@@ -515,7 +663,7 @@ function App() {
                 Проверка
                 <select name="mode">
                   <option>Стенд</option>
-                  <option>После внедрения</option>
+                  <option disabled={live}>После внедрения</option>
                 </select>
               </label>
             </div>
@@ -546,13 +694,17 @@ function App() {
                 примера.
               </small>
             </fieldset>
-            {assign === "Luna" && (
+            {(assign === "Luna" || (live && kind === "Реализация")) && (
               <label>
                 Разрешённый каталог
                 <select required name="path">
                   <option value="">Выберите путь</option>
-                  <option>cs2dt-buyer/tests/</option>
-                  <option>buyer-core/tests/</option>
+                  {(live
+                    ? paths
+                    : ["cs2dt-buyer/tests/", "buyer-core/tests/"]
+                  ).map((z) => (
+                    <option key={z}>{z}</option>
+                  ))}
                 </select>
               </label>
             )}
@@ -565,12 +717,12 @@ function App() {
             </label>
             <label>
               Критерии приёмки, по одному на строку
-              <textarea name="criteria" required={assign === "Luna"} />
+              <textarea name="criteria" required={kind === "Реализация"} />
             </label>
             <div className="row">
               <span>
                 <GitBranch />
-                6ffb42f
+                {live ? sha.slice(0, 7) : "6ffb42f"}
               </span>
               <button className="primary">Создать задачу</button>
             </div>
@@ -579,7 +731,8 @@ function App() {
           <>
             <h2>{t.title}</h2>
             <div className="pet">
-              {pet(t.a)} · {cols[t.s]} · 6ffb42f
+              {pet(t.a)} · {cols[t.s]} ·{" "}
+              {t.server?.sha.slice(0, 7) || "6ffb42f"}
             </div>
             <Settings task={t} />
             <div className="tabs">
@@ -604,8 +757,12 @@ function App() {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {t.id === 45 && <p>Astra → Luna → Проверка Astra</p>}
+                    {!live && t.id === 45 && (
+                      <p>Astra → Luna → Проверка Astra</p>
+                    )}
                   </>
+                ) : tab === 1 && live ? (
+                  <pre>{t.history?.join("\n")}</pre>
                 ) : tab === 1 ? (
                   <>
                     <span>
@@ -624,13 +781,18 @@ function App() {
                   </>
                 ) : tab === 2 ? (
                   <pre>
-                    {id === 45
+                    {!live && id === 45
                       ? "+++ tests/test_adapter.py\n+ def test_duplicate_event():\n+     assert replay_twice(event).count == 1"
                       : "Нет опубликованных изменений"}
                   </pre>
                 ) : tab === 3 ? (
                   <>
-                    {t.s === 3 || t.s === 4 ? (
+                    {t.server?.draft ? (
+                      <>
+                        <h3>Черновик · не проверен</h3>
+                        <p>{t.server.draft}</p>
+                      </>
+                    ) : t.s === 3 || t.s === 4 ? (
                       <>
                         <h3>{t.g}</h3>
                         <button className="primary" onClick={() => download(t)}>
@@ -642,11 +804,13 @@ function App() {
                     )}
                   </>
                 ) : (
-                  ["Создано на 6ffb42f", ...(t.history || []), cols[t.s]].map(
-                    (z, i) => <p key={i}>{z}</p>,
-                  )
+                  [
+                    "Создано на " + (t.server?.sha || "6ffb42f"),
+                    ...(t.history || []),
+                    cols[t.s],
+                  ].map((z, i) => <p key={i}>{z}</p>)
                 )}
-                {t.s === 2 && (
+                {t.s === 2 && !t.server?.draft && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -657,7 +821,13 @@ function App() {
                     }}
                   >
                     <label>
-                      {t.g}
+                      {t.server?.question
+                        ? [
+                            t.server.question.question,
+                            t.server.question.reason,
+                            ...t.server.question.options,
+                          ].join(" · ")
+                        : t.g}
                       <input required name="reply" />
                     </label>
                     <button className="primary">Ответить и продолжить</button>
@@ -676,12 +846,15 @@ function App() {
               <div>
                 <article>
                   <h3>
-                    План {t.n != null && "· " + t.n + " из " + t.steps?.length}
+                    {live ? "Критерии" : "План"}{" "}
+                    {!live &&
+                      t.n != null &&
+                      "· " + t.n + " из " + t.steps?.length}
                   </h3>
                   {t.steps?.length
                     ? t.steps.map((z, i) => (
                         <p key={i}>
-                          {i < (t.n || 0) ? "✓ " : i + 1 + ". "}
+                          {!live && i < (t.n || 0) ? "✓ " : i + 1 + ". "}
                           {z}
                         </p>
                       ))
@@ -692,14 +865,18 @@ function App() {
                     <ShieldCheck />
                     Песочница
                   </span>
-                  <p>Mock API · Закупки отключены</p>
+                  <p>
+                    {live
+                      ? "Runner не подключён"
+                      : "Mock API · Закупки отключены"}
+                  </p>
                 </article>
               </div>
             </div>
           </>
         ) : (
           <>
-            {!page && (
+            {!live && !page && (
               <div className="summary">
                 <b>С последнего визита</b>
                 <button onClick={() => nav(0, 3)}>
@@ -788,9 +965,9 @@ function App() {
                 </div>
               </>
             )}
-            {tasks.find((x) => x.id === 45)?.s === 1 && (
+            {!live && tasks.find((x) => x.id === 45)?.s === 1 && (
               <button className="bar" onClick={() => open(45, 1)}>
-                <i className="dot" />
+                <i className={live ? "" : "dot"} />
                 Luna запустила тесты{" "}
                 <span>
                   Терминал <ArrowUpRight />
